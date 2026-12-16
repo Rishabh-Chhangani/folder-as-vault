@@ -53,7 +53,7 @@ function Show-ErrorAndExit {
     exit 1
 }
 
-function Normalize-InputFolderPath {
+function Resolve-InputFolderPath {
     param(
         [Parameter(Mandatory = $true)]
         [string]$RawPath
@@ -185,7 +185,7 @@ function Test-ObsidianCliReady {
     return ($probe.ExitCode -eq 0 -and $probe.Output -match '=>\s*true\b')
 }
 
-function Ensure-ObsidianRunning {
+function Start-ObsidianIfNeeded {
     param(
         [Parameter(Mandatory = $true)]
         [string]$CliPath,
@@ -275,9 +275,9 @@ function Invoke-ObsidianVaultOpen {
 }
 
 try {
-    $resolvedPath = Normalize-InputFolderPath -RawPath $FolderPath
+    $resolvedPath = Resolve-InputFolderPath -RawPath $FolderPath
     $obsidian = Find-ObsidianPaths
-    Ensure-ObsidianRunning -CliPath $obsidian.CliPath -ExePath $obsidian.ExePath
+    Start-ObsidianIfNeeded -CliPath $obsidian.CliPath -ExePath $obsidian.ExePath
     Invoke-ObsidianVaultOpen -CliPath $obsidian.CliPath -VaultPath $resolvedPath
 
     Write-Host "Opened in Obsidian: $resolvedPath" -ForegroundColor Green
