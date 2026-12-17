@@ -15,6 +15,13 @@ import { sanitizeLoadedSettings } from "./utils/settingsUtils";
 import { ConfirmModal } from "./ui/confirmModal";
 import { FolderOpenerModal } from "./ui/folderOpenerModal";
 
+const RIBBON_ICON_ID = "folder-open";
+const RIBBON_ICON_TITLE = "Open folder as vault";
+
+interface LeftRibbonInternal {
+	removeRibbonAction?: (id: string) => void;
+}
+
 export default class FolderVaultOpenerPlugin extends Plugin {
 	settings: FolderVaultOpenerSettings = { ...DEFAULT_SETTINGS };
 	private ribbonIconEl: HTMLElement | null = null;
@@ -85,25 +92,37 @@ export default class FolderVaultOpenerPlugin extends Plugin {
 	}
 
 	onunload(): void {
-		if (this.ribbonIconEl) {
-			this.ribbonIconEl.remove();
-			this.ribbonIconEl = null;
-		}
+		this.removeRibbonIcon();
 	}
 
 	syncRibbonIcon(): void {
-		if (this.settings.showRibbonIcon && !this.ribbonIconEl) {
-			this.ribbonIconEl = this.addRibbonIcon(
-				"folder-open",
-				"Open folder as vault",
-				() => {
-					this.openPathModal();
-				}
-			);
-		} else if (!this.settings.showRibbonIcon && this.ribbonIconEl) {
-			this.ribbonIconEl.remove();
-			this.ribbonIconEl = null;
+		if (this.settings.showRibbonIcon) {
+			if (!this.ribbonIconEl) {
+				this.ribbonIconEl = this.addRibbonIcon(
+					RIBBON_ICON_ID,
+					RIBBON_ICON_TITLE,
+					() => {
+						this.openPathModal();
+					}
+				);
+			}
+			return;
 		}
+
+		this.removeRibbonIcon();
+	}
+
+	private removeRibbonIcon(): void {
+		if (!this.ribbonIconEl) {
+			return;
+		}
+		this.ribbonIconEl.remove();
+		const leftRibbon = (
+			this.app.workspace as { leftRibbon?: LeftRibbonInternal } | undefined
+		)?.leftRibbon;
+		const pluginId = this.manifest?.id ?? "folder-vault-opener";
+		leftRibbon?.removeRibbonAction?.(`${pluginId}:${RIBBON_ICON_TITLE}`);
+		this.ribbonIconEl = null;
 	}
 
 	openPathModal(initialPath?: string): void {

@@ -406,7 +406,17 @@ test("compiled main.js loads, registers commands/URI/settings, persists and rese
 		const exported = require(mainJsPath);
 		const PluginClass = exported.default ?? exported;
 		const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, "manifest.json"), "utf8"));
-		const instance = new PluginClass({}, manifest);
+		const removedRibbonActions = [];
+		const mockApp = {
+			workspace: {
+				leftRibbon: {
+					removeRibbonAction(id) {
+						removedRibbonActions.push(id);
+					},
+				},
+			},
+		};
+		const instance = new PluginClass(mockApp, manifest);
 
 		await instance.onload();
 		assert.deepEqual(
@@ -419,9 +429,15 @@ test("compiled main.js loads, registers commands/URI/settings, persists and rese
 			]
 		);
 		assert.equal(ribbonIcons.length, 1);
+		assert.equal(ribbonIcons[0].icon, "folder-open");
+		assert.equal(ribbonIcons[0].title, "Open folder as vault");
 		assert.equal(registeredProtocols.length, 1);
 		assert.equal(registeredProtocols[0].action, "open-folder");
 		assert.equal(registeredTabs.length, 1);
+
+		// Calling syncRibbonIcon() repeatedly while enabled must not duplicate the ribbon icon
+		instance.syncRibbonIcon();
+		assert.equal(ribbonIcons.length, 1);
 
 		// Modify settings, persist, and reset to defaults
 		instance.settings.cliTimeoutSeconds = 60;
@@ -429,6 +445,7 @@ test("compiled main.js loads, registers commands/URI/settings, persists and rese
 		await instance.saveSettings();
 		instance.syncRibbonIcon();
 		assert.equal(ribbonIcons[0].removed, true);
+		assert.deepEqual(removedRibbonActions, ["folder-vault-opener:Open folder as vault"]);
 		assert.equal(storedData.cliTimeoutSeconds, 60);
 
 		await instance.resetSettingsToDefaults();
@@ -438,6 +455,10 @@ test("compiled main.js loads, registers commands/URI/settings, persists and rese
 
 		instance.onunload();
 		assert.equal(ribbonIcons[1].removed, true);
+		assert.deepEqual(removedRibbonActions, [
+			"folder-vault-opener:Open folder as vault",
+			"folder-vault-opener:Open folder as vault",
+		]);
 	} finally {
 		Module._load = originalLoad;
 		if (originalWindow === undefined) {

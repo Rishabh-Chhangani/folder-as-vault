@@ -53,9 +53,14 @@ export class FolderVaultOpenerSettingTab extends PluginSettingTab {
 	private renderGeneralSection(containerEl: HTMLElement): void {
 		new Setting(containerEl).setName("General").setHeading();
 
-		new Setting(containerEl)
+		const isObsidianRibbonHidden = this.isObsidianRibbonHidden();
+		const ribbonSetting = new Setting(containerEl)
 			.setName("Show ribbon icon")
-			.setDesc("Display a folder opener icon in the left ribbon.")
+			.setDesc(
+				isObsidianRibbonHidden
+					? 'Display a folder opener icon in the left ribbon. Obsidian\'s "Show ribbon" setting (Settings -> Interface) is currently off, which hides the left ribbon.'
+					: "Display a folder opener icon in the left ribbon."
+			)
 			.addToggle((toggle) =>
 				toggle
 					.setValue(this.plugin.settings.showRibbonIcon)
@@ -65,6 +70,22 @@ export class FolderVaultOpenerSettingTab extends PluginSettingTab {
 						this.plugin.syncRibbonIcon();
 					})
 			);
+
+		if (isObsidianRibbonHidden) {
+			ribbonSetting.addButton((btn) =>
+				btn
+					.setButtonText("Show Obsidian ribbon")
+					.setTooltip('Enable Obsidian\'s "Show ribbon" Interface setting')
+					.onClick(() => {
+						const vault = this.app.vault as {
+							setConfig?: (key: string, value: unknown) => void;
+						};
+						vault.setConfig?.("showRibbon", true);
+						this.plugin.syncRibbonIcon();
+						this.display();
+					})
+			);
+		}
 
 		new Setting(containerEl)
 			.setName("Open method")
@@ -152,6 +173,13 @@ export class FolderVaultOpenerSettingTab extends PluginSettingTab {
 						this.display();
 					})
 			);
+	}
+
+	private isObsidianRibbonHidden(): boolean {
+		const vault = this.app.vault as {
+			getConfig?: (key: string) => unknown;
+		};
+		return vault.getConfig?.("showRibbon") === false;
 	}
 
 	private renderPathsSection(containerEl: HTMLElement): void {
