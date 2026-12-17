@@ -1,0 +1,9 @@
+{
+	"id": "folder-vault-opener",
+	"name": "Folder Vault Opener",
+	"version": "1.0.0",
+	"minAppVersion": "1.5.0",
+	"description": "Open any folder as a vault from inside the app, Windows Explorer context menu, or terminal.",
+	"author": "Rishabh Chhangani",
+	"isDesktopOnly": true
+}

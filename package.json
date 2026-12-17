@@ -1,0 +1,28 @@
+{
+	"name": "folder-vault-opener",
+	"version": "1.0.0",
+	"description": "Open any folder as an Obsidian vault from inside Obsidian, Windows Explorer context menu, or terminal.",
+	"main": "main.js",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+		"typecheck": "tsc -noEmit -skipLibCheck",
+		"test": "node tests/run-tests.mjs"
+	},
+	"keywords": [
+		"obsidian",
+		"obsidian-plugin",
+		"vault",
+		"folder",
+		"windows-explorer"
+	],
+	"author": "Rishabh Chhangani",
+	"license": "MIT",
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"builtin-modules": "^5.5.0",
+		"esbuild": "^0.28.2",
+		"obsidian": "^1.16.0",
+		"typescript": "^5.8.0"
+	}
+}

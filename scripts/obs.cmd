@@ -11,6 +11,11 @@ if not "%~2"=="" (
     exit /b 1
 )
 
+if not exist "%~dp0OpenObsidian.ps1" (
+    echo Error: Helper script "%~dp0OpenObsidian.ps1" not found. Re-install terminal integration from Obsidian Settings.
+    exit /b 1
+)
+
 set "TARGET=%~1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0OpenObsidian.ps1" -FolderPath "%TARGET%"
 exit /b %ERRORLEVEL%

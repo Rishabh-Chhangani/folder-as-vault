@@ -1,0 +1,136 @@
+.fvo-modal-subtitle {
+	color: var(--text-muted);
+	margin-top: 0;
+}
+
+.fvo-path-input {
+	width: 100%;
+	min-width: 280px;
+}
+
+.fvo-path-status {
+	margin: 0.5rem 0 1rem;
+	font-size: var(--font-ui-small);
+	word-break: break-word;
+}
+
+.fvo-status-muted {
+	color: var(--text-muted);
+}
+
+.fvo-status-ok {
+	color: var(--text-normal);
+}
+
+.fvo-status-error {
+	color: var(--text-error);
+}
+
+.fvo-badge {
+	display: inline-block;
+	padding: 0.1rem 0.45rem;
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+}
+
+.fvo-badge-vault,
+.fvo-badge-ok {
+	background-color: rgba(var(--color-green-rgb), 0.18);
+	color: var(--color-green);
+}
+
+.fvo-badge-new,
+.fvo-badge-info {
+	background-color: rgba(var(--color-blue-rgb), 0.18);
+	color: var(--color-blue);
+}
+
+.fvo-badge-warning {
+	background-color: rgba(var(--color-yellow-rgb), 0.18);
+	color: var(--color-orange);
+}
+
+.fvo-badge-error {
+	background-color: rgba(var(--color-red-rgb), 0.18);
+	color: var(--color-red);
+}
+
+.fvo-recent-section {
+	margin-top: 1rem;
+	border-top: 1px solid var(--background-modifier-border);
+	padding-top: 0.75rem;
+}
+
+.fvo-recent-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	max-height: 220px;
+	overflow-y: auto;
+}
+
+.fvo-recent-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.5rem 0.65rem;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+}
+
+.fvo-recent-info {
+	min-width: 0;
+	flex: 1;
+}
+
+.fvo-recent-path {
+	font-size: var(--font-ui-small);
+	word-break: break-all;
+}
+
+.fvo-recent-meta {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.fvo-recent-actions {
+	display: flex;
+	gap: 0.4rem;
+	flex-shrink: 0;
+}
+
+.fvo-validation-list,
+.fvo-windows-status {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin-bottom: 1rem;
+	padding: 0.75rem;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+}
+
+.fvo-validation-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.65rem;
+}
+
+.fvo-validation-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.fvo-validation-detail,
+.fvo-status-line,
+.fvo-platform-note,
+.fvo-confirm-message {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	word-break: break-word;
+}

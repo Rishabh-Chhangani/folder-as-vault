@@ -1,85 +1,132 @@
-# Obsidian Folder Opener for Windows
+# Folder Vault Opener
 
-Open any folder as an Obsidian vault directly from **Windows Explorer** or the **terminal** (`obs .`).
+Open any folder as an Obsidian vault directly from **inside Obsidian**, the **Windows Explorer context menu**, the **terminal (`obs`)**, or an **`obsidian://open-folder` URI**.
 
-If the target folder is already a registered Obsidian vault, it opens without altering its existing `.obsidian` configuration. If it is not registered yet, Obsidian opens and registers it as a new vault automatically.
+If a target folder is already a registered Obsidian vault, it opens with its existing `.obsidian` configuration untouched. If it is not registered yet, Obsidian opens and initializes it as a vault automatically.
 
 ---
 
 ## Features
 
-- **Windows Explorer Context Menu**:
+- **In-App Folder Opener (Desktop)**:
+  - **Command Palette & Ribbon Icon**: Browse via the native OS folder picker or enter/paste any path with live validation and recent folders history.
+  - **URI Protocol Handler**: Open folders via `obsidian://open-folder?path=<encoded-folder-path>`.
+- **Windows Explorer Context Menu (Per-User, No Admin Required)**:
   - Right-click any folder -> **Open with Obsidian**
   - Right-click inside a folder's empty background -> **Open current folder with Obsidian**
+  - Installed, updated, and uninstalled directly from the plugin Settings tab (zero manual `.reg` editing or hardcoded paths).
 - **Terminal Integration (`obs`)**:
-  - `obs .` opens the current working directory
-  - `obs "C:\Path\To\Folder"` opens the specified folder
-- **Automatic Startup & Readiness Wait**:
-  - Uses the existing Obsidian instance if already running
-  - Launches `Obsidian.exe` and waits up to 30 seconds for Obsidian CLI (`Obsidian.com`) readiness if Obsidian is closed
+  - `obs .` opens the current working directory.
+  - `obs "C:\Path\To\Folder"` opens the specified folder.
+  - Portable `OpenObsidian.ps1` and `obs.cmd` are generated into a per-user helper directory (`%LOCALAPPDATA%\FolderVaultOpener` by default) and can be registered on your User `PATH` from Settings.
+- **Portable Configuration & Validation**:
+  - Auto-detects `Obsidian.exe` / `Obsidian.com` across standard installation paths and `PATH`, with optional overrides in Settings.
+  - Built-in **Validate configuration** panel and **Reset to defaults** control.
 - **Safe Path Handling**:
-  - Supports spaces, apostrophes (`'`), `&`, brackets (`[`, `]`), parentheses, Unicode characters, and trailing backslashes
-  - Encodes paths as UTF-8 Base64 before passing them to Obsidian CLI to avoid Windows PowerShell 5.1 quote-stripping issues
-- **Per-User, Reversible Setup**:
-  - Uses `HKEY_CURRENT_USER\Software\Classes` (no administrator privileges required)
+  - Supports spaces, apostrophes (`'`), `&`, brackets (`[`, `]`), parentheses, Unicode characters, environment variables (`%USERPROFILE%`, `~`), and drive-root trailing-backslash quoting artifacts.
+  - Encodes paths as UTF-8 Base64 before invoking Obsidian CLI evaluation.
 
 ---
 
-## Files
+## Platform Support & Limitations
 
-- [`OpenObsidian.ps1`](OpenObsidian.ps1) — Main PowerShell launcher script
-- [`obs.cmd`](obs.cmd) — Terminal command wrapper (`obs .` / `obs <folder_path>`)
-- [`InstallContextMenu.reg`](InstallContextMenu.reg) — Adds per-user Explorer context menu entries
-- [`UninstallContextMenu.reg`](UninstallContextMenu.reg) — Removes the Explorer context menu entries
-- [`README.md`](README.md) — Documentation
+| Capability | Windows | macOS / Linux |
+| --- | --- | --- |
+| In-app folder picker & path modal | Supported | Supported (Desktop) |
+| `obsidian://open-folder?path=...` URI | Supported | Supported (Desktop) |
+| Windows Explorer context menu | Supported | Not available (Windows-only) |
+| Terminal `obs.cmd` integration | Supported | Not available (Windows-only) |
+| Mobile (iOS / Android) | Not supported (`isDesktopOnly: true`) | Not supported |
 
----
+### Technical Limitations
 
-## Prerequisites
-
-- **Windows 10** (with Windows PowerShell)
-- **Obsidian** installed with **Obsidian CLI enabled** in Obsidian's settings (`Obsidian.com` available, e.g. `C:\Program Files\Obsidian\Obsidian.com`)
+1. **Desktop Only**: Relies on Node.js (`fs`, `path`, `os`, `child_process`) and Electron desktop APIs (`isDesktopOnly: true` in `manifest.json`).
+2. **Internal IPC Dependency (`vault-open`)**: Opening an arbitrary unregistered folder relies on Obsidian's internal desktop Electron IPC channel (`vault-open`), either directly from inside the app or via `Obsidian.com eval` when launched externally from Windows Explorer or the terminal. Future Obsidian versions could alter or restrict this internal IPC channel.
+3. **Obsidian CLI Requirement for External Launchers**: Opening folders from Windows Explorer or `obs.cmd` requires **Obsidian CLI** (`Obsidian.com`) to be available and enabled in Obsidian's settings. In-app folder opening works directly via desktop IPC even without `Obsidian.com`.
+4. **Brief Console Flash from Explorer**: Launching `powershell.exe -WindowStyle Hidden` from Windows Explorer may briefly flash a console window before hiding it.
 
 ---
 
 ## Installation
 
-### 1. Windows Explorer Context Menu (Per-User, No Admin Required)
+### Option 1: Obsidian Community Plugins (Once Listed)
 
-1. If you placed this repository somewhere other than `C:\THE FORGE\Tools\ObsidianFolderOpener`, update the path to `OpenObsidian.ps1` inside [`InstallContextMenu.reg`](InstallContextMenu.reg). (Also update the `Icon` path if `Obsidian.exe` is installed in a different location.)
-2. Double-click [`InstallContextMenu.reg`](InstallContextMenu.reg) and confirm the prompt, **or** run:
-   ```cmd
-   reg import "C:\THE FORGE\Tools\ObsidianFolderOpener\InstallContextMenu.reg"
+1. Open **Settings -> Community plugins** in Obsidian.
+2. Turn off **Restricted mode** if prompted.
+3. Select **Browse**, search for **Folder Vault Opener**, and click **Install** -> **Enable**.
+
+### Option 2: Manual Installation from GitHub Release
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub Release.
+2. Copy those files into your vault's plugin folder:
+   ```text
+   <YourVault>/.obsidian/plugins/folder-vault-opener/
    ```
+3. Restart Obsidian (or reload plugins) and enable **Folder Vault Opener** under **Settings -> Community plugins**.
 
-### 2. Terminal Command (`obs`)
+### Option 3: Build from Source
 
-Add this folder (`C:\THE FORGE\Tools\ObsidianFolderOpener`) to your **User `PATH`** environment variable:
+Prerequisites: Node.js 20+ and npm.
 
-- **GUI method**:
-  1. Press `Win + R`, run `rundll32 sysdm.cpl,EditEnvironmentVariables`.
-  2. Under **User variables**, select **Path** -> **Edit** -> **New**.
-  3. Add `C:\THE FORGE\Tools\ObsidianFolderOpener` and click **OK**.
-  4. Open a new terminal window.
+```bash
+npm install
+npm run build
+```
 
-- **PowerShell method**:
-  ```powershell
-  $toolDir = "C:\THE FORGE\Tools\ObsidianFolderOpener"
-  $currentPath = [Environment]::GetEnvironmentVariable("Path", "User")
-  if (($currentPath -split ';') -notcontains $toolDir) {
-      $newPath = if ([string]::IsNullOrWhiteSpace($currentPath)) { $toolDir } else { "$currentPath;$toolDir" }
-      [Environment]::SetEnvironmentVariable("Path", $newPath, "User")
-  }
-  ```
-  Restart your terminal after updating `PATH`.
+Copy `main.js`, `manifest.json`, and `styles.css` into `<YourVault>/.obsidian/plugins/folder-vault-opener/`.
+
+---
+
+## Configuration
+
+Open **Settings -> Folder Vault Opener**:
+
+### General
+- **Show ribbon icon**: Toggle the folder opener button in the left ribbon.
+- **Open method**:
+  - `Auto (IPC with CLI fallback)` *(default)*: Uses desktop IPC first and falls back to `Obsidian.com` if needed.
+  - `Desktop IPC only`: Always uses in-app Electron IPC.
+  - `Obsidian CLI only`: Always invokes `Obsidian.com`.
+- **Confirm before opening non-vault folders**: Optionally show a confirmation prompt when opening a folder that does not yet contain `.obsidian`.
+- **Default browse folder**: Optional starting directory for the folder picker and path modal.
+- **Recent folders history limit**: Number of recent folders to remember (`0` disables history).
+
+### Paths and Executables
+- **Obsidian executable path**: Leave empty to auto-detect, or browse to a custom/portable `Obsidian.exe`.
+- **Obsidian CLI path**: Leave empty to auto-detect `Obsidian.com`, or browse to a custom location.
+- **Helper scripts directory**: Where portable Windows scripts (`OpenObsidian.ps1`, `obs.cmd`, `config.json`) are written. Defaults dynamically to `%LOCALAPPDATA%\FolderVaultOpener`.
+- **CLI startup timeout (seconds)**: Maximum time external scripts wait for Obsidian CLI readiness (`5`–`120` seconds, default `30`).
+
+### Configuration Validation & Reset
+- Click **Validate configuration** to verify OS support, desktop IPC availability, executable/CLI paths, helper directory writability, Explorer context menu registration, and User `PATH` status.
+- Click **Reset to defaults** to restore all plugin settings cleanly (without deleting vaults or Windows registry entries).
+
+### Windows Explorer & Terminal Integration
+1. Click **Install / update** under **Windows Explorer context menu** to write portable scripts to your helper directory and register per-user (`HKCU`) Explorer menu entries.
+2. Click **Write scripts** and **Add to User PATH** under **Terminal command (`obs`)**, then open a new terminal window to run `obs .` or `obs "C:\Path\To\Folder"`.
+3. Use **Uninstall** and **Remove from PATH** at any time to cleanly revert system integration.
+
+> **Standalone Script Install (Optional)**: If you cloned this repository and want Explorer/`obs` integration without opening Obsidian first, run `scripts/Install-WindowsIntegration.ps1` (add `-AddToUserPath` for `obs`).
 
 ---
 
 ## Usage
 
+### Inside Obsidian
+- Click the **Open folder as vault** ribbon icon, or run one of these commands from the Command Palette (`Ctrl+P`):
+  - **Folder Vault Opener: Open folder as vault (browse...)**
+  - **Folder Vault Opener: Open folder path as vault**
+  - **Folder Vault Opener: Install or update Windows Explorer context menu** *(Windows)*
+  - **Folder Vault Opener: Uninstall Windows Explorer context menu** *(Windows)*
+
+### URI Scheme
+```text
+obsidian://open-folder?path=C%3A%5CUsers%5CExample%5CDocuments%5CNotes
+```
+
 ### From Windows Explorer
-- Right-click a folder and choose **Open with Obsidian**.
-- Open a folder, right-click empty space inside it, and choose **Open current folder with Obsidian**.
+- Right-click any folder -> **Open with Obsidian**.
+- Right-click inside an open folder's background -> **Open current folder with Obsidian**.
 
 ### From Terminal (`cmd.exe` or PowerShell)
 ```cmd
@@ -88,40 +135,26 @@ obs "C:\Users\Example\Documents\Bob's Notes"
 obs --help
 ```
 
-### Direct PowerShell Invocation
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "C:\THE FORGE\Tools\ObsidianFolderOpener\OpenObsidian.ps1" -FolderPath "C:\Path\To\Folder"
+---
+
+## Development & Testing
+
+```bash
+npm install
+npm run typecheck
+npm run build
+npm test
 ```
-Use `-Gui` when invoking without an interactive console so errors appear in a Windows message box.
+
+### Release Checklist (Obsidian Community Plugins)
+
+1. Update `version` in `manifest.json`, `package.json`, and add the mapping to `versions.json` when `minAppVersion` changes.
+2. Run `npm run build` and `npm test`.
+3. Create a Git tag matching `manifest.json` `version` exactly (e.g., `1.0.0`, without a `v` prefix).
+4. Push the tag; `.github/workflows/release.yml` builds and attaches `main.js`, `manifest.json`, and `styles.css` to the GitHub Release.
 
 ---
 
-## Limitations & Technical Notes
+## License
 
-1. **Undocumented Internal IPC Dependency (`vault-open`)**:
-   - Investigation of Obsidian 1.15.1 CLI (`Obsidian.com help`) and the `obsidian://open` URI scheme confirmed that neither provides a supported public command to open an arbitrary unregistered folder as a vault (`obsidian://open` and CLI vault targeting only work for vaults already listed in `%APPDATA%\obsidian\obsidian.json`).
-   - To support opening unregistered folders cleanly without editing `obsidian.json` while Obsidian is running, [`OpenObsidian.ps1`](OpenObsidian.ps1) isolates this dependency inside `Invoke-ObsidianVaultOpen`, which calls `Obsidian.com eval` to run:
-     ```js
-     window.electron.ipcRenderer.sendSync('vault-open', p, false)
-     ```
-   - **Limitation**: `vault-open` is an undocumented internal Electron IPC API and `eval` depends on Obsidian CLI being enabled. Future Obsidian updates could rename, restrict, or remove `vault-open`.
-
-2. **Obsidian CLI Requirement**:
-   - Obsidian CLI must be enabled in Obsidian settings. If Obsidian starts up with CLI disabled or fails to initialize within 30 seconds, the launcher exits with an error.
-
-3. **Fixed Paths in `.reg` Files**:
-   - Windows `.reg` files do not support relative paths. [`InstallContextMenu.reg`](InstallContextMenu.reg) points to `C:\THE FORGE\Tools\ObsidianFolderOpener\OpenObsidian.ps1` and `C:\Program Files\Obsidian\Obsidian.exe,0`. Update those values if you relocate either file.
-
-4. **Brief Console Flash from Explorer**:
-   - Launching `powershell.exe -WindowStyle Hidden` directly from Explorer avoids extra helper binaries/dependencies, though Windows may briefly flash a console window before hiding it.
-
----
-
-## Uninstallation
-
-1. Remove the Explorer context menu entries by double-clicking [`UninstallContextMenu.reg`](UninstallContextMenu.reg) or running:
-   ```cmd
-   reg import "C:\THE FORGE\Tools\ObsidianFolderOpener\UninstallContextMenu.reg"
-   ```
-2. Remove `C:\THE FORGE\Tools\ObsidianFolderOpener` from your **User `PATH`** environment variable if you added it.
-3. Optionally delete the repository directory. No existing Obsidian vaults or `.obsidian` settings are deleted.
+[MIT](LICENSE)
