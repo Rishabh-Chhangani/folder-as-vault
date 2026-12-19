@@ -166,6 +166,28 @@ obs --help
 
 ---
 
+## Important Notes
+
+### Justification for Filesystem Access
+
+Folder Vault Opener requires filesystem access because its primary purpose is to open arbitrary filesystem directories as Obsidian vaults and provide native Windows integration.
+
+Filesystem APIs are used for the following purposes:
+
+- **Path validation:** Verify that user-supplied directories and executable paths exist and are accessible.
+- **Folder handling:** Resolve and process directory paths before passing them to Obsidian.
+- **Windows integration:** Generate portable PowerShell and CMD helper scripts required for Windows Explorer context-menu and terminal integration.
+- **Configuration management:** Store the generated helper scripts and configuration files in the user's local application data directory.
+- **Executable detection:** Locate Obsidian desktop executables and CLI components.
+
+Windows registry operations are limited to per-user integration under `HKCU`, avoiding machine-wide registry modifications and administrator privileges.
+
+The plugin does not require unrestricted access to user files for unrelated purposes. Filesystem operations are performed to support explicitly configured plugin functionality.
+
+These capabilities are essential to the plugin's intended operation.
+
+---
+
 ## Troubleshooting
 
 - **`obs` is not recognized in the terminal**: Click **Write scripts** and **Add to User PATH** in **Settings -> Folder Vault Opener**, then open a **new** terminal window so Windows reloads your User `PATH`.
