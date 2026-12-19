@@ -57,7 +57,7 @@ If a target folder is already a registered Obsidian vault, it opens with its exi
 
 ### Option 2: Manual Installation from GitHub Release
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub Release.
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest GitHub Release](https://github.com/Rishabh-Chhangani/folder-as-vault/releases/latest).
 2. Copy those files into your vault's plugin folder:
    ```text
    <YourVault>/.obsidian/plugins/folder-vault-opener/
@@ -74,6 +74,15 @@ npm run build
 ```
 
 Copy `main.js`, `manifest.json`, and `styles.css` into `<YourVault>/.obsidian/plugins/folder-vault-opener/`.
+
+---
+
+## Prerequisites (External Launchers on Windows)
+
+- **In-app opening** (Ribbon icon, Command Palette, and `obsidian://open-folder`) works out of the box on Obsidian Desktop.
+- **Windows Explorer & `obs` terminal commands** require **Obsidian CLI** (`Obsidian.com`) to be enabled in Obsidian:
+  1. Open Obsidian **Settings -> General -> Command line interface**.
+  2. Enable the CLI and ensure `Obsidian.com` is available (the plugin auto-detects it, or you can set a custom path in **Settings -> Folder Vault Opener**).
 
 ---
 
@@ -97,7 +106,16 @@ Open **Settings -> Folder Vault Opener**:
 - **Helper scripts directory**: Where portable Windows scripts (`OpenObsidian.ps1`, `obs.cmd`, `config.json`) are written. Defaults dynamically to `%LOCALAPPDATA%\FolderVaultOpener`.
 - **CLI startup timeout (seconds)**: Maximum time external scripts wait for Obsidian CLI readiness (`5`–`120` seconds, default `30`).
 
-### Configuration Validation & Reset
+### Prerequisites (External Launchers on Windows)
+
+- **In-app opening** (Ribbon icon, Command Palette, and `obsidian://open-folder`) works out of the box on Obsidian Desktop.
+- **Windows Explorer & `obs` terminal commands** require **Obsidian CLI** (`Obsidian.com`) to be enabled in Obsidian:
+  1. Open Obsidian **Settings -> General -> Command line interface**.
+  2. Enable the CLI and ensure `Obsidian.com` is available (the plugin auto-detects it, or you can set a custom path in **Settings -> Folder Vault Opener**).
+
+---
+
+## Configuration Validation & Reset
 - Click **Validate configuration** to verify OS support, desktop IPC availability, executable/CLI paths, helper directory writability, Explorer context menu registration, and User `PATH` status.
 - Click **Reset to defaults** to restore all plugin settings cleanly (without deleting vaults or Windows registry entries).
 
@@ -134,6 +152,26 @@ obs .
 obs "C:\Users\Example\Documents\Bob's Notes"
 obs --help
 ```
+
+---
+
+## System Changes & Privacy (Windows Integration)
+
+- **No telemetry or network calls**: The plugin runs entirely locally and makes zero external network requests.
+- **Opt-in system integration**: Nothing is written to the Windows Registry or `PATH` until you explicitly click **Install / update** or **Add to User PATH** in Settings (or run the standalone install script).
+- **Per-user only (no Admin required)**:
+  - Explorer context menu entries are registered under `HKCU\Software\Classes\Directory\shell\FolderVaultOpener` and `HKCU\Software\Classes\Directory\Background\shell\FolderVaultOpener`.
+  - Terminal `obs` support updates `HKCU\Environment\Path` and writes `OpenObsidian.ps1`, `obs.cmd`, and `config.json` into your helper scripts directory (`%LOCALAPPDATA%\FolderVaultOpener` by default).
+  - All changes can be cleanly reverted from **Settings -> Folder Vault Opener** (**Uninstall** / **Remove from PATH**) or via `scripts/Uninstall-WindowsIntegration.ps1`.
+
+---
+
+## Troubleshooting
+
+- **`obs` is not recognized in the terminal**: Click **Write scripts** and **Add to User PATH** in **Settings -> Folder Vault Opener**, then open a **new** terminal window so Windows reloads your User `PATH`.
+- **Explorer or `obs` fails with CLI / `Obsidian.com` errors**: Make sure Obsidian CLI is enabled in **Settings -> General -> Command line interface**, and run **Validate configuration** in **Settings -> Folder Vault Opener** to verify detected paths.
+- **Portable or custom Obsidian install**: Set **Obsidian executable path** and **Obsidian CLI path** manually in **Settings -> Folder Vault Opener -> Paths and Executables**.
+- **Issues & Feature Requests**: Report bugs or ask questions on [GitHub Issues](https://github.com/Rishabh-Chhangani/folder-as-vault/issues).
 
 ---
 
