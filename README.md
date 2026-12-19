@@ -90,7 +90,7 @@ Copy `main.js`, `manifest.json`, and `styles.css` into `<YourVault>/.obsidian/pl
 
 Open **Settings -> Folder Vault Opener**:
 
-### General
+### Opening behavior
 - **Show ribbon icon**: Toggle the folder opener button in the left ribbon.
 - **Open method**:
   - `Auto (IPC with CLI fallback)` *(default)*: Uses desktop IPC first and falls back to `Obsidian.com` if needed.

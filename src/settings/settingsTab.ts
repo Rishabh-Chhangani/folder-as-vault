@@ -51,7 +51,7 @@ export class FolderVaultOpenerSettingTab extends PluginSettingTab {
 	}
 
 	private renderGeneralSection(containerEl: HTMLElement): void {
-		new Setting(containerEl).setName("General").setHeading();
+		new Setting(containerEl).setName("Opening behavior").setHeading();
 
 		const isObsidianRibbonHidden = this.isObsidianRibbonHidden();
 		const ribbonSetting = new Setting(containerEl)
