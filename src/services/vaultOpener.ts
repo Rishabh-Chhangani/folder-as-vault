@@ -154,10 +154,13 @@ export async function openFolderAsVault(
 	rawPath: string,
 	settings: FolderVaultOpenerSettings,
 	options?: {
+		configDir?: string;
 		confirmNewVault?: (validation: PathValidationResult) => Promise<boolean>;
 	}
 ): Promise<OpenVaultResult> {
-	const validation = validateFolderPath(rawPath);
+	const validation = validateFolderPath(rawPath, {
+		configDir: options?.configDir,
+	});
 	if (!validation.valid) {
 		return {
 			ok: false,

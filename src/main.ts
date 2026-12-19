@@ -162,11 +162,13 @@ export default class FolderVaultOpenerPlugin extends Plugin {
 	}
 
 	async openFolderWithFeedback(rawPath: string): Promise<boolean> {
+		const configDir = this.app.vault.configDir;
 		const result = await openFolderAsVault(rawPath, this.settings, {
+			configDir,
 			confirmNewVault: async (validation) =>
 				ConfirmModal.prompt(this.app, {
 					title: "Open new folder as vault?",
-					message: `"${validation.normalizedPath}" does not currently contain a .obsidian directory. Opening it will register it as an Obsidian vault.`,
+					message: `"${validation.normalizedPath}" does not currently contain a ${configDir} directory. Opening it will register it as an Obsidian vault.`,
 					confirmLabel: "Open folder",
 				}),
 		});

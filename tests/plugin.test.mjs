@@ -119,6 +119,22 @@ test("validateFolderPath and validateExecutablePath handle valid, missing, and m
 		assert.equal(resPlain.valid, true);
 		assert.equal(resPlain.isExistingVault, false);
 
+		// Custom configDir detection, fallback to .obsidian, and "." safety guard
+		const customVaultDir = path.join(tmp, "CustomVault");
+		fs.mkdirSync(path.join(customVaultDir, ".obsidian-dev"), { recursive: true });
+		assert.equal(
+			pathUtils.validateFolderPath(customVaultDir, { configDir: ".obsidian-dev" }).isExistingVault,
+			true
+		);
+		assert.equal(
+			pathUtils.validateFolderPath(existingVaultDir, { configDir: ".obsidian-dev" }).isExistingVault,
+			true
+		);
+		assert.equal(
+			pathUtils.validateFolderPath(plainDir, { configDir: "." }).isExistingVault,
+			false
+		);
+
 		const resFileAsFolder = pathUtils.validateFolderPath(filePath);
 		assert.equal(resFileAsFolder.valid, false);
 		assert.equal(resFileAsFolder.isFile, true);
@@ -322,6 +338,64 @@ test("isDirInPathList and buildContextMenuCommand handle Windows path formatting
 	);
 });
 
+test("User PATH registry parsing, add, and remove preserve existing entries and REG_SZ/REG_EXPAND_SZ", () => {
+	const expandParsed = windowsIntegration.parseRegistryPathQueryOutput(
+		"\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    %USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;C:\\Tools\r\n"
+	);
+	assert.deepEqual(expandParsed, {
+		exists: true,
+		regType: "REG_EXPAND_SZ",
+		value: "%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;C:\\Tools",
+	});
+
+	const szParsed = windowsIntegration.parseRegistryPathQueryOutput(
+		"    PATH    REG_SZ    C:\\Bin\r\n"
+	);
+	assert.deepEqual(szParsed, {
+		exists: true,
+		regType: "REG_SZ",
+		value: "C:\\Bin",
+	});
+
+	const missingParsed = windowsIntegration.parseRegistryPathQueryOutput("");
+	assert.deepEqual(missingParsed, {
+		exists: false,
+		regType: "REG_EXPAND_SZ",
+		value: "",
+	});
+
+	const targetDir = "C:\\Users\\Alice\\AppData\\Local\\FolderVaultOpener";
+	const added = windowsIntegration.computeUpdatedUserPathForAdd(expandParsed.value, targetDir);
+	assert.equal(added.changed, true);
+	assert.equal(
+		added.nextValue,
+		"%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;C:\\Tools;C:\\Users\\Alice\\AppData\\Local\\FolderVaultOpener"
+	);
+
+	// Duplicate detection (case-insensitive + trailing slash)
+	const duplicate = windowsIntegration.computeUpdatedUserPathForAdd(
+		added.nextValue,
+		"c:\\users\\alice\\appdata\\local\\foldervaultopener\\"
+	);
+	assert.equal(duplicate.changed, false);
+
+	// Initial empty User PATH
+	const initialAdd = windowsIntegration.computeUpdatedUserPathForAdd("", targetDir);
+	assert.equal(initialAdd.changed, true);
+	assert.equal(initialAdd.nextValue, targetDir);
+
+	// Removal removes only the plugin's entry and preserves others verbatim
+	const removed = windowsIntegration.computeUpdatedUserPathForRemove(added.nextValue, targetDir);
+	assert.equal(removed.changed, true);
+	assert.equal(removed.nextValue, "%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;C:\\Tools");
+
+	const removeMissing = windowsIntegration.computeUpdatedUserPathForRemove(
+		"%USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps",
+		targetDir
+	);
+	assert.equal(removeMissing.changed, false);
+});
+
 test("compiled main.js loads, registers commands/URI/settings, persists and resets settings cleanly", async () => {
 	const Module = require("node:module");
 	const originalLoad = Module._load;
@@ -374,7 +448,12 @@ test("compiled main.js loads, registers commands/URI/settings, persists and rese
 		constructor(app, plugin) {
 			this.app = app;
 			this.plugin = plugin;
-			this.containerEl = {};
+			this.containerEl = { addClass() {} };
+		}
+		update() {}
+		async setControlValue(key, value) {
+			this.plugin.settings[key] = value;
+			await this.plugin.saveSettings();
 		}
 	}
 
@@ -408,6 +487,9 @@ test("compiled main.js loads, registers commands/URI/settings, persists and rese
 		const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, "manifest.json"), "utf8"));
 		const removedRibbonActions = [];
 		const mockApp = {
+			vault: {
+				configDir: ".obsidian-custom",
+			},
 			workspace: {
 				leftRibbon: {
 					removeRibbonAction(id) {
@@ -434,6 +516,24 @@ test("compiled main.js loads, registers commands/URI/settings, persists and rese
 		assert.equal(registeredProtocols.length, 1);
 		assert.equal(registeredProtocols[0].action, "open-folder");
 		assert.equal(registeredTabs.length, 1);
+
+		// Verify declarative settings API (getSettingDefinitions) and custom configDir
+		const settingTab = registeredTabs[0];
+		const definitions = settingTab.getSettingDefinitions();
+		assert.equal(Array.isArray(definitions), true);
+		assert.equal(definitions.length, 5);
+		assert.equal(definitions[0].heading, "Opening behavior");
+		assert.equal(
+			definitions.some((group) => group.heading === "General"),
+			false
+		);
+		const confirmSetting = definitions[0].items.find((item) => item.id === "confirmNewVault");
+		assert.ok(confirmSetting);
+		assert.equal(confirmSetting.desc.includes(".obsidian-custom"), true);
+		await settingTab.setControlValue("confirmNewVault", false);
+		assert.equal(instance.settings.confirmNewVault, false);
+		assert.equal(storedData.confirmNewVault, false);
+		await settingTab.setControlValue("confirmNewVault", true);
 
 		// Calling syncRibbonIcon() repeatedly while enabled must not duplicate the ribbon icon
 		instance.syncRibbonIcon();

@@ -8,9 +8,17 @@ export interface PathEnvironmentContext {
 	homeDir?: string;
 	env?: NodeJS.ProcessEnv;
 	baseDir?: string;
+	configDir?: string;
 }
 
-const CONTROL_CHAR_REGEX = /[\x00-\x1f]/;
+function hasControlChars(value: string): boolean {
+	for (let i = 0; i < value.length; i++) {
+		if (value.charCodeAt(i) <= 0x1f) {
+			return true;
+		}
+	}
+	return false;
+}
 
 /**
  * Normalizes a user-supplied filesystem path safely across platforms.
@@ -25,7 +33,7 @@ export function normalizeRawPath(
 		return { ok: false, error: "Path must be a string." };
 	}
 
-	if (CONTROL_CHAR_REGEX.test(rawPath)) {
+	if (hasControlChars(rawPath)) {
 		return { ok: false, error: "Path contains invalid control characters." };
 	}
 
@@ -67,8 +75,9 @@ export function normalizeRawPath(
 			const upperMatch = Object.keys(env).find(
 				(k) => k.toUpperCase() === varName.toUpperCase()
 			);
-			if (upperMatch && env[upperMatch]) {
-				return env[upperMatch] as string;
+			const matchedValue = upperMatch ? env[upperMatch] : undefined;
+			if (matchedValue) {
+				return matchedValue;
 			}
 			return full;
 		});
@@ -112,12 +121,27 @@ export function stripTrailingSeparatorPreservingRoot(
 }
 
 /**
- * Checks whether a directory already contains a `.obsidian` configuration directory.
+ * Checks whether a directory already contains an Obsidian configuration directory.
  */
-export function isExistingObsidianVault(folderPath: string): boolean {
+export function isExistingObsidianVault(
+	folderPath: string,
+	configDir = ".obsidian"
+): boolean {
 	try {
-		const obsidianDir = path.join(folderPath, ".obsidian");
-		return fs.existsSync(obsidianDir) && fs.statSync(obsidianDir).isDirectory();
+		const trimmed = configDir.trim();
+		const normalizedConfigDir =
+			trimmed && trimmed !== "." && trimmed !== ".." && !trimmed.includes("/") && !trimmed.includes("\\")
+				? trimmed
+				: ".obsidian";
+		const targetConfigDir = path.join(folderPath, normalizedConfigDir);
+		if (fs.existsSync(targetConfigDir) && fs.statSync(targetConfigDir).isDirectory()) {
+			return true;
+		}
+		if (normalizedConfigDir !== ".obsidian") {
+			const defaultConfigDir = path.join(folderPath, ".obsidian");
+			return fs.existsSync(defaultConfigDir) && fs.statSync(defaultConfigDir).isDirectory();
+		}
+		return false;
 	} catch {
 		return false;
 	}
@@ -189,7 +213,7 @@ export function validateFolderPath(
 			exists: true,
 			isDirectory: true,
 			isFile: false,
-			isExistingVault: isExistingObsidianVault(candidate),
+			isExistingVault: isExistingObsidianVault(candidate, ctx.configDir),
 		};
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);

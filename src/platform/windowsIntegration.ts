@@ -159,18 +159,127 @@ export function isDirInPathList(dirPath: string, rawPathValue: string): boolean 
 	return parsePathEntries(rawPathValue).some((entry) => entry.toLowerCase() === target);
 }
 
-async function getPersistedUserPath(): Promise<string> {
-	const res = await runProcess("reg.exe", ["query", "HKCU\\Environment", "/v", "Path"]);
-	if (res.exitCode !== 0 || !res.stdout) {
-		return "";
-	}
-	// Format: `    Path    REG_EXPAND_SZ    C:\foo;C:\bar`
-	const match = res.stdout.match(/Path\s+REG_(?:EXPAND_)?SZ\s+(.+)/i);
-	return match ? match[1].trim() : "";
+export type RegistryPathValueType = "REG_SZ" | "REG_EXPAND_SZ";
+
+export interface ParsedRegistryPathResult {
+	exists: boolean;
+	regType: RegistryPathValueType;
+	value: string;
 }
 
 /**
- * Adds the helper directory to User PATH without interpolating paths into a shell command string.
+ * Parses `reg.exe query HKCU\Environment /v Path` output while preserving
+ * whether the existing value is `REG_SZ` or `REG_EXPAND_SZ`.
+ */
+export function parseRegistryPathQueryOutput(stdout: string): ParsedRegistryPathResult {
+	const match = stdout.match(/^\s*Path\s+(REG_EXPAND_SZ|REG_SZ)\s*(.*)$/im);
+	if (!match) {
+		return {
+			exists: false,
+			regType: "REG_EXPAND_SZ",
+			value: "",
+		};
+	}
+	const regType = match[1].toUpperCase() === "REG_SZ" ? "REG_SZ" : "REG_EXPAND_SZ";
+	return {
+		exists: true,
+		regType,
+		value: match[2].trim(),
+	};
+}
+
+/**
+ * Computes the updated User PATH string when adding `helperDir`,
+ * preserving all existing entries verbatim and avoiding duplicates.
+ */
+export function computeUpdatedUserPathForAdd(
+	rawPathValue: string,
+	helperDir: string
+): { changed: boolean; nextValue: string } {
+	const normalizedTarget = helperDir.trim().replace(/\\+$/, "");
+	if (!normalizedTarget) {
+		throw new Error("Helper directory path cannot be empty.");
+	}
+	if (isDirInPathList(normalizedTarget, rawPathValue)) {
+		return { changed: false, nextValue: rawPathValue };
+	}
+	const existingEntries = rawPathValue
+		.split(";")
+		.map((entry) => entry.trim())
+		.filter((entry) => entry.length > 0);
+	return {
+		changed: true,
+		nextValue: [...existingEntries, normalizedTarget].join(";"),
+	};
+}
+
+/**
+ * Computes the updated User PATH string when removing `helperDir`,
+ * removing only matching entries and preserving all other entries verbatim.
+ */
+export function computeUpdatedUserPathForRemove(
+	rawPathValue: string,
+	helperDir: string
+): { changed: boolean; nextValue: string } {
+	const normalizedTarget = helperDir.trim().replace(/\\+$/, "").toLowerCase();
+	if (!normalizedTarget || !rawPathValue.trim()) {
+		return { changed: false, nextValue: rawPathValue };
+	}
+	const existingEntries = rawPathValue
+		.split(";")
+		.map((entry) => entry.trim())
+		.filter((entry) => entry.length > 0);
+	const filtered = existingEntries.filter(
+		(entry) => entry.replace(/\\+$/, "").toLowerCase() !== normalizedTarget
+	);
+	if (filtered.length === existingEntries.length) {
+		return { changed: false, nextValue: rawPathValue };
+	}
+	return {
+		changed: true,
+		nextValue: filtered.join(";"),
+	};
+}
+
+async function getPersistedUserPathInfo(): Promise<ParsedRegistryPathResult> {
+	const res = await runProcess("reg.exe", ["query", "HKCU\\Environment", "/v", "Path"]);
+	if (res.exitCode !== 0 || !res.stdout) {
+		return {
+			exists: false,
+			regType: "REG_EXPAND_SZ",
+			value: "",
+		};
+	}
+	return parseRegistryPathQueryOutput(res.stdout);
+}
+
+async function getPersistedUserPath(): Promise<string> {
+	const info = await getPersistedUserPathInfo();
+	return info.value;
+}
+
+/**
+ * Best-effort broadcast of WM_SETTINGCHANGE ("Environment") with a short timeout
+ * so Windows Explorer and newly opened shells pick up HKCU\Environment changes.
+ */
+async function notifyWindowsEnvironmentChanged(): Promise<void> {
+	const psNotify =
+		"Add-Type -Namespace Win32 -Name NativeMethods -MemberDefinition " +
+		"'[DllImport(\"user32.dll\", SetLastError = true, CharSet = CharSet.Auto)] " +
+		"public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);'; " +
+		"$result = [UIntPtr]::Zero; " +
+		"[void][Win32.NativeMethods]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'Environment', 0x0002, 1000, [ref]$result)";
+
+	await runProcess(
+		"powershell.exe",
+		["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", psNotify],
+		{ timeoutMs: 5000 }
+	);
+}
+
+/**
+ * Adds the helper directory to persisted User PATH (`HKCU\Environment\Path`),
+ * preserving existing entries and REG_SZ / REG_EXPAND_SZ value type.
  */
 export async function addHelperDirToUserPath(rawHelperDir: string): Promise<{ added: boolean; helperDir: string }> {
 	assertWindows();
@@ -180,37 +289,41 @@ export async function addHelperDirToUserPath(rawHelperDir: string): Promise<{ ad
 	}
 	const helperDir = validation.normalizedPath;
 
-	const psCommand =
-		"$target = $env:FVO_TARGET_DIR.TrimEnd('\\'); " +
-		"$current = [Environment]::GetEnvironmentVariable('Path', 'User'); " +
-		"$parts = @(); if ($current) { $parts = $current -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } }; " +
-		"$exists = $parts | Where-Object { $_.Trim().TrimEnd('\\').ToLowerInvariant() -eq $target.ToLowerInvariant() }; " +
-		"if ($exists) { Write-Output 'ALREADY_PRESENT'; exit 0 }; " +
-		"$updated = if ($parts.Count -gt 0) { ($parts + $target) -join ';' } else { $target }; " +
-		"[Environment]::SetEnvironmentVariable('Path', $updated, 'User'); " +
-		"Write-Output 'ADDED'";
-
-	const res = await runProcess(
-		"powershell.exe",
-		["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", psCommand],
-		{
-			env: { ...process.env, FVO_TARGET_DIR: helperDir },
-			timeoutMs: 15000,
-		}
-	);
-
-	if (res.exitCode !== 0) {
-		throw new Error(`Failed to update User PATH: ${res.stderr || res.errorMessage || "Unknown error"}`);
+	const current = await getPersistedUserPathInfo();
+	const { changed, nextValue } = computeUpdatedUserPathForAdd(current.value, helperDir);
+	if (!changed) {
+		return { added: false, helperDir };
 	}
 
+	const writeRes = await runProcess("reg.exe", [
+		"add",
+		"HKCU\\Environment",
+		"/v",
+		"Path",
+		"/t",
+		current.regType,
+		"/d",
+		nextValue,
+		"/f",
+	]);
+
+	if (writeRes.exitCode !== 0) {
+		throw new Error(
+			`Failed to update User PATH: ${writeRes.stderr || writeRes.errorMessage || "Unknown error"}`
+		);
+	}
+
+	await notifyWindowsEnvironmentChanged();
+
 	return {
-		added: res.stdout.includes("ADDED"),
+		added: true,
 		helperDir,
 	};
 }
 
 /**
- * Removes the helper directory from User PATH safely.
+ * Removes only the helper directory from persisted User PATH (`HKCU\Environment\Path`),
+ * preserving all other entries and REG_SZ / REG_EXPAND_SZ value type.
  */
 export async function removeHelperDirFromUserPath(rawHelperDir: string): Promise<{ removed: boolean; helperDir: string }> {
 	assertWindows();
@@ -220,31 +333,38 @@ export async function removeHelperDirFromUserPath(rawHelperDir: string): Promise
 	}
 	const helperDir = validation.normalizedPath;
 
-	const psCommand =
-		"$target = $env:FVO_TARGET_DIR.TrimEnd('\\').ToLowerInvariant(); " +
-		"$current = [Environment]::GetEnvironmentVariable('Path', 'User'); " +
-		"if ([string]::IsNullOrWhiteSpace($current)) { Write-Output 'NOT_PRESENT'; exit 0 }; " +
-		"$parts = $current -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }; " +
-		"$filtered = @($parts | Where-Object { $_.Trim().TrimEnd('\\').ToLowerInvariant() -ne $target }); " +
-		"if ($filtered.Count -eq $parts.Count) { Write-Output 'NOT_PRESENT'; exit 0 }; " +
-		"[Environment]::SetEnvironmentVariable('Path', ($filtered -join ';'), 'User'); " +
-		"Write-Output 'REMOVED'";
-
-	const res = await runProcess(
-		"powershell.exe",
-		["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", psCommand],
-		{
-			env: { ...process.env, FVO_TARGET_DIR: helperDir },
-			timeoutMs: 15000,
-		}
-	);
-
-	if (res.exitCode !== 0) {
-		throw new Error(`Failed to remove directory from User PATH: ${res.stderr || res.errorMessage || "Unknown error"}`);
+	const current = await getPersistedUserPathInfo();
+	if (!current.exists) {
+		return { removed: false, helperDir };
 	}
 
+	const { changed, nextValue } = computeUpdatedUserPathForRemove(current.value, helperDir);
+	if (!changed) {
+		return { removed: false, helperDir };
+	}
+
+	const regRes = nextValue
+		? await runProcess("reg.exe", [
+				"add",
+				"HKCU\\Environment",
+				"/v",
+				"Path",
+				"/t",
+				current.regType,
+				"/d",
+				nextValue,
+				"/f",
+			])
+		: await runProcess("reg.exe", ["delete", "HKCU\\Environment", "/v", "Path", "/f"]);
+
+	if (regRes.exitCode !== 0) {
+		throw new Error(`Failed to remove directory from User PATH: ${regRes.stderr || regRes.errorMessage || "Unknown error"}`);
+	}
+
+	await notifyWindowsEnvironmentChanged();
+
 	return {
-		removed: res.stdout.includes("REMOVED"),
+		removed: true,
 		helperDir,
 	};
 }

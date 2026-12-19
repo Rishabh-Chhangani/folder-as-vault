@@ -135,7 +135,8 @@ export class FolderOpenerModal extends Modal {
 			return;
 		}
 
-		const result = validateFolderPath(raw);
+		const configDir = this.app.vault.configDir;
+		const result = validateFolderPath(raw, { configDir });
 		if (!result.valid) {
 			this.statusEl.createSpan({
 				text: result.error ?? "Invalid folder path.",
@@ -153,8 +154,8 @@ export class FolderOpenerModal extends Modal {
 		badge.setAttr(
 			"aria-label",
 			result.isExistingVault
-				? "This folder already contains a .obsidian directory"
-				: "This folder does not yet contain a .obsidian directory"
+				? `This folder already contains a ${configDir} directory`
+				: `This folder does not yet contain a ${configDir} directory`
 		);
 		this.statusEl.createSpan({
 			text: ` ${result.normalizedPath}`,
@@ -196,9 +197,15 @@ export class FolderOpenerModal extends Modal {
 		});
 
 		const removeBtn = actions.createEl("button", { text: "Remove" });
-		removeBtn.addEventListener("click", async () => {
-			await this.callbacks.onRemoveRecent(entry.path);
-			this.renderRecentFolders();
+		removeBtn.addEventListener("click", () => {
+			void (async () => {
+				try {
+					await this.callbacks.onRemoveRecent(entry.path);
+					this.renderRecentFolders();
+				} catch (err) {
+					console.error("Failed to remove recent folder:", err);
+				}
+			})();
 		});
 	}
 

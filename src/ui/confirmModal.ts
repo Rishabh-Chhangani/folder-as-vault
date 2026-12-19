@@ -51,7 +51,7 @@ export class ConfirmModal extends Modal {
 			.addButton((btn) => {
 				btn.setButtonText(this.options.confirmLabel ?? "Confirm");
 				if (this.options.isWarning) {
-					btn.setWarning();
+					btn.setDestructive();
 				} else {
 					btn.setCta();
 				}
