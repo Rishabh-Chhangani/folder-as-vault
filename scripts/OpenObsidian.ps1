@@ -213,39 +213,80 @@ function Invoke-ObsidianCli {
         [string]$TargetCliPath,
 
         [Parameter(Mandatory = $true)]
-        [string[]]$Arguments
+        [string[]]$Arguments,
+
+        [Parameter()]
+        [string]$WorkingDirectory = ""
     )
 
-    # Temporarily relax ErrorActionPreference so stderr lines captured via 2>&1
-    # do not trigger a terminating NativeCommandError in Windows PowerShell 5.1.
-    $previousEap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
+    $stdoutPath = Join-Path $env:TEMP ("folder-vault-cli-" + [guid]::NewGuid().ToString("N") + ".out")
+    $stderrPath = "$stdoutPath.err"
     try {
-        $raw = & $TargetCliPath @Arguments 2>&1
-        $exitCode = $LASTEXITCODE
-        $text = (($raw | ForEach-Object { $_.ToString() }) -join "`n").Trim()
+        # Obsidian.com is a console redirector. Keep it hidden and capture its output
+        # so Explorer does not leave a terminal window behind.
+        $quotedArguments = foreach ($argument in $Arguments) {
+            '"' + $argument.Replace('"', '\"') + '"'
+        }
+        $effectiveWorkingDirectory = if ([string]::IsNullOrWhiteSpace($WorkingDirectory)) { (Get-Location).Path } else { $WorkingDirectory }
+        $startParams = @{
+            FilePath = $TargetCliPath
+            ArgumentList = ($quotedArguments -join " ")
+            WorkingDirectory = $effectiveWorkingDirectory
+            WindowStyle = "Hidden"
+            RedirectStandardOutput = $stdoutPath
+            RedirectStandardError = $stderrPath
+            PassThru = $true
+            Wait = $true
+            ErrorAction = "Stop"
+        }
+        $process = Start-Process @startParams
+        $exitCode = $process.ExitCode
+        $stdout = if (Test-Path -LiteralPath $stdoutPath) { Get-Content -LiteralPath $stdoutPath -Raw } else { "" }
+        $stderr = if (Test-Path -LiteralPath $stderrPath) { Get-Content -LiteralPath $stderrPath -Raw } else { "" }
+        $text = (@($stdout, $stderr) -join "`n").Trim()
         return [PSCustomObject]@{
             ExitCode = $exitCode
             Output   = $text
         }
     }
     finally {
-        $ErrorActionPreference = $previousEap
+        Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
     }
 }
 
 function Test-ObsidianCliReady {
     param(
         [Parameter(Mandatory = $true)]
-        [string]$TargetCliPath
+        [string]$TargetCliPath,
+
+        [Parameter()]
+        [string]$WorkingDirectory = ""
     )
 
-    $probe = Invoke-ObsidianCli -TargetCliPath $TargetCliPath -Arguments @(
+    $probe = Invoke-ObsidianCli -TargetCliPath $TargetCliPath -WorkingDirectory $WorkingDirectory -Arguments @(
         "eval",
         "code=typeof window !== 'undefined' && Boolean(window.electron && window.electron.ipcRenderer)"
     )
 
     return ($probe.ExitCode -eq 0 -and $probe.Output -match '=>\s*true\b')
+}
+
+function Get-ObsidianMainProcess {
+    # Electron leaves child processes such as NetworkService running after the
+    # main window exits. They share the Obsidian.exe name but cannot serve CLI.
+    try {
+        $main = Get-CimInstance -ClassName Win32_Process -Filter "Name = 'Obsidian.exe'" -ErrorAction Stop |
+            Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '(?:^|\s)--type=' } |
+            Select-Object -First 1
+        if ($main) { return $main }
+    }
+    catch {
+        # Fall back to a visible Obsidian main window on systems where CIM is unavailable.
+    }
+
+    return Get-Process -Name "Obsidian" -ErrorAction SilentlyContinue |
+        Where-Object { $_.MainWindowHandle -ne 0 } |
+        Select-Object -First 1
 }
 
 function Start-ObsidianIfNeeded {
@@ -256,21 +297,24 @@ function Start-ObsidianIfNeeded {
         [Parameter()]
         [string]$TargetExePath,
 
+        [Parameter()]
+        [string]$WorkingDirectory = "",
+
         [int]$WaitTimeoutSeconds = 30
     )
 
-    if (Test-ObsidianCliReady -TargetCliPath $TargetCliPath) {
+    if (Test-ObsidianCliReady -TargetCliPath $TargetCliPath -WorkingDirectory $WorkingDirectory) {
         return
     }
 
-    $running = Get-Process -Name "Obsidian" -ErrorAction SilentlyContinue
+    $running = Get-ObsidianMainProcess
     if (-not $running) {
         if (-not $TargetExePath -or -not (Test-Path -LiteralPath $TargetExePath -PathType Leaf)) {
             throw "Obsidian is not running and Obsidian.exe could not be located to launch it."
         }
 
         try {
-            Start-Process -FilePath $TargetExePath -ErrorAction Stop | Out-Null
+            Start-Process -FilePath $TargetExePath -WorkingDirectory $WorkingDirectory -ErrorAction Stop | Out-Null
         }
         catch {
             throw "Failed to launch Obsidian ($TargetExePath): $($_.Exception.Message)"
@@ -281,11 +325,11 @@ function Start-ObsidianIfNeeded {
     $sawProcess = $false
 
     while ($stopwatch.Elapsed.TotalSeconds -lt $WaitTimeoutSeconds) {
-        if (Test-ObsidianCliReady -TargetCliPath $TargetCliPath) {
+        if (Test-ObsidianCliReady -TargetCliPath $TargetCliPath -WorkingDirectory $WorkingDirectory) {
             return
         }
 
-        $procs = Get-Process -Name "Obsidian" -ErrorAction SilentlyContinue
+        $procs = Get-ObsidianMainProcess
         if ($procs) {
             $sawProcess = $true
         }
@@ -316,16 +360,40 @@ function Invoke-ObsidianVaultOpen {
     # and special characters (spaces, apostrophes, quotes, &, Unicode) cannot corrupt JS.
     $pathBytes = [System.Text.Encoding]::UTF8.GetBytes($VaultPath)
     $pathBase64 = [Convert]::ToBase64String($pathBytes)
-    $jsCode = "const p = new TextDecoder().decode(Uint8Array.from(atob('$pathBase64'), c => c.charCodeAt(0))); window.electron.ipcRenderer.sendSync('vault-open', p, false)"
+    $jsCode = "const p = new TextDecoder().decode(Uint8Array.from(atob('$pathBase64'), c => c.charCodeAt(0))); const ipc = window.electron.ipcRenderer; const current = ipc.sendSync('vault'); if (current && current.path.toLowerCase() === p.toLowerCase()) { true } else { const result = ipc.sendSync('vault-open', p, false); if (result === true) { window.close(); true } else { result } }"
 
-    $result = Invoke-ObsidianCli -TargetCliPath $TargetCliPath -Arguments @("eval", "code=$jsCode")
-
-    if ($result.ExitCode -ne 0) {
-        throw "Obsidian CLI failed while opening vault (exit code $($result.ExitCode)): $($result.Output)"
+    # Route the switch through the vault Obsidian marked to open at startup.
+    # This closes that window after the target opens, instead of leaving both open.
+    $sourceVaultIds = @()
+    $appConfigPath = Join-Path $env:APPDATA "obsidian\obsidian.json"
+    if (Test-Path -LiteralPath $appConfigPath -PathType Leaf) {
+        try {
+            $appConfig = Get-Content -LiteralPath $appConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($vaultProperty in $appConfig.vaults.PSObject.Properties) {
+                $vault = $vaultProperty.Value
+                if ($vault.open -and -not [string]::Equals([string]$vault.path, $VaultPath, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $sourceVaultIds += $vaultProperty.Name
+                }
+            }
+        }
+        catch {
+            $sourceVaultIds = @()
+        }
     }
+    if ($sourceVaultIds.Count -eq 0) { $sourceVaultIds = @($null) }
 
-    if ($result.Output -match '(?m)^Error:' -or $result.Output -notmatch '=>\s*true\b') {
-        throw "Obsidian failed to open the folder '$VaultPath'. CLI output: $($result.Output)"
+    foreach ($sourceVaultId in $sourceVaultIds) {
+        $cliArguments = @()
+        if ($sourceVaultId) { $cliArguments += "vault=$sourceVaultId" }
+        $cliArguments += @("eval", "code=$jsCode")
+        $result = Invoke-ObsidianCli -TargetCliPath $TargetCliPath -WorkingDirectory $PSScriptRoot -Arguments $cliArguments
+
+        if ($result.ExitCode -ne 0) {
+            throw "Obsidian CLI failed while opening vault (exit code $($result.ExitCode)): $($result.Output)"
+        }
+        if ($result.Output -match '(?m)^Error:' -or $result.Output -notmatch '=>\s*true\b') {
+            throw "Obsidian failed to open the folder '$VaultPath'. CLI output: $($result.Output)"
+        }
     }
 }
 
@@ -337,7 +405,7 @@ try {
 
     $resolvedPath = Resolve-InputFolderPath -RawPath $FolderPath
     $obsidian = Find-ObsidianPaths -ConfiguredCliPath $effectiveCli -ConfiguredExePath $effectiveExe
-    Start-ObsidianIfNeeded -TargetCliPath $obsidian.CliPath -TargetExePath $obsidian.ExePath -WaitTimeoutSeconds $effectiveTimeout
+    Start-ObsidianIfNeeded -TargetCliPath $obsidian.CliPath -TargetExePath $obsidian.ExePath -WorkingDirectory $PSScriptRoot -WaitTimeoutSeconds $effectiveTimeout
     Invoke-ObsidianVaultOpen -TargetCliPath $obsidian.CliPath -VaultPath $resolvedPath
 
     Write-Host "Opened in Obsidian: $resolvedPath" -ForegroundColor Green

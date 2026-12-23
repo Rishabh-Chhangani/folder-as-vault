@@ -18,9 +18,11 @@ import {
 	addHelperDirToUserPath,
 	getWindowsIntegrationStatus,
 	installExplorerContextMenu,
+	installModernExplorerContextMenu,
 	removeHelperDirFromUserPath,
 	syncHelperScripts,
 	uninstallExplorerContextMenu,
+	uninstallModernExplorerContextMenu,
 } from "../platform/windowsIntegration";
 import {
 	resolveEffectiveConfig,
@@ -486,6 +488,42 @@ export class FolderVaultOpenerSettingTab extends PluginSettingTab {
 							this.windowsStatusEl?.remove();
 							this.windowsStatusEl = null;
 						};
+					},
+				},
+				{
+					id: "windows11ModernContextMenu",
+					name: "Windows 11 modern context menu",
+					desc: "Adds “Open as vault in Obsidian” to the new File Explorer menu. Keeps the classic menu entry available.",
+					render: (setting: Setting) => {
+						setting
+							.addButton((btn) =>
+								btn.setButtonText("Install / update").setCta().onClick(async () => {
+									try {
+										const effective = resolveEffectiveConfig(this.plugin.settings);
+										const res = await installModernExplorerContextMenu(
+											effective.helperScriptsDir,
+											this.buildValidatedScriptConfig()
+										);
+										new Notice(`Windows 11 modern menu installed using ${res.helperDir}`);
+										await this.refreshWindowsStatus();
+										await this.refreshValidationChecks();
+									} catch (err) {
+										new Notice(`Modern context menu install failed: ${err instanceof Error ? err.message : String(err)}`, 8000);
+									}
+								})
+							)
+							.addButton((btn) =>
+								btn.setButtonText("Remove").onClick(async () => {
+									try {
+										await uninstallModernExplorerContextMenu();
+										new Notice("Windows 11 modern menu removed.");
+										await this.refreshWindowsStatus();
+										await this.refreshValidationChecks();
+									} catch (err) {
+										new Notice(`Modern context menu removal failed: ${err instanceof Error ? err.message : String(err)}`, 8000);
+									}
+								})
+							);
 					},
 				},
 				{

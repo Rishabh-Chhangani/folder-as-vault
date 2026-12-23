@@ -42,6 +42,24 @@ test("manifest.json and versions.json meet Obsidian Community Plugin requirement
 	assert.ok(fs.existsSync(path.join(rootDir, "main.js")));
 });
 
+test("Windows 11 modern context menu package declares its folder commands and icon", () => {
+	const packageManifest = fs.readFileSync(path.join(rootDir, "windows", "modern-menu", "PackageManifest.xml"), "utf8");
+	const commandSource = fs.readFileSync(path.join(rootDir, "windows", "modern-menu", "ModernVaultCommand.cpp"), "utf8");
+
+	assert.match(packageManifest, /uap10:TrustLevel="mediumIL"/);
+	assert.match(packageManifest, /uap10:RuntimeBehavior="win32App"/);
+	assert.match(packageManifest, /Category="windows\.fileExplorerContextMenus"/);
+	assert.match(packageManifest, /Type="Directory"/);
+	assert.match(packageManifest, /Type="Directory\\Background"/);
+	assert.match(commandSource, /GetIcon/);
+	assert.match(commandSource, /Programs\\\\Obsidian\\\\Obsidian\.exe/);
+	assert.ok(fs.existsSync(path.join(rootDir, "windows", "modern-menu", "ModernVaultCommand.dll")));
+	assert.ok(fs.existsSync(path.join(rootDir, "windows", "modern-menu", "ModernVaultHost.exe")));
+	assert.ok(fs.existsSync(path.join(rootDir, "windows", "modern-menu", "Assets", "Logo.ico")));
+	assert.ok(fs.existsSync(path.join(rootDir, "docs", "screenshots", "context-menu-before.png")));
+	assert.ok(fs.existsSync(path.join(rootDir, "docs", "screenshots", "context-menu-after.png")));
+});
+
 test("build artifacts and scripts contain zero hardcoded personal machine paths", () => {
 	const filesToScan = [
 		"main.js",

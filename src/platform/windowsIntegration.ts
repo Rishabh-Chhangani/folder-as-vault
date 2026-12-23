@@ -9,11 +9,57 @@ import {
 	generateOpenObsidianPowerShellScript,
 	type HelperScriptConfig,
 } from "./windowsScripts";
+import {
+	MODERN_MENU_DLL_BASE64,
+	MODERN_MENU_HOST_BASE64,
+	MODERN_MENU_ICON_BASE64,
+	MODERN_MENU_LOGO_BASE64,
+	MODERN_MENU_MANIFEST,
+} from "./modernMenuAssets";
 
 const REG_KEY_DIRECTORY = "HKCU\\Software\\Classes\\Directory\\shell\\OpenWithObsidian";
 const REG_KEY_BACKGROUND = "HKCU\\Software\\Classes\\Directory\\Background\\shell\\OpenWithObsidian";
 const REG_KEY_DIRECTORY_CMD = `${REG_KEY_DIRECTORY}\\command`;
 const REG_KEY_BACKGROUND_CMD = `${REG_KEY_BACKGROUND}\\command`;
+const MODERN_PACKAGE_NAME = "FolderVaultOpener.ModernMenu";
+
+function escapePowerShell(value: string): string {
+	return `'${value.replace(/'/g, "''")}'`;
+}
+
+/**
+ * Installs the Windows 11 IExplorerCommand via a per-user sparse package.
+ * The classic HKCU shell verbs are deliberately left untouched.
+ */
+export async function installModernExplorerContextMenu(
+	rawHelperDir: string,
+	config: HelperScriptConfig
+): Promise<{ helperDir: string }> {
+	assertWindows();
+	const { helperDir } = syncHelperScripts(rawHelperDir, config);
+	fs.writeFileSync(path.win32.join(helperDir, "ModernVaultCommand.dll"), Buffer.from(MODERN_MENU_DLL_BASE64, "base64"));
+	fs.writeFileSync(path.win32.join(helperDir, "ModernVaultHost.exe"), Buffer.from(MODERN_MENU_HOST_BASE64, "base64"));
+
+	const assetsDir = path.win32.join(helperDir, "Assets");
+	fs.mkdirSync(assetsDir, { recursive: true });
+	fs.writeFileSync(path.win32.join(assetsDir, "Logo.png"), Buffer.from(MODERN_MENU_LOGO_BASE64, "base64"));
+	fs.writeFileSync(path.win32.join(assetsDir, "Logo.ico"), Buffer.from(MODERN_MENU_ICON_BASE64, "base64"));
+
+	const manifestPath = path.win32.join(helperDir, "AppxManifest.xml");
+	fs.writeFileSync(manifestPath, MODERN_MENU_MANIFEST, "utf8");
+	const installCommand = `$ErrorActionPreference='Stop'; Get-AppxPackage -Name ${escapePowerShell(MODERN_PACKAGE_NAME)} | Remove-AppxPackage; Add-AppxPackage -Register -Path ${escapePowerShell(manifestPath)} -ExternalLocation ${escapePowerShell(helperDir)}`;
+	const install = await runProcess("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", installCommand]);
+	if (install.exitCode !== 0) throw new Error(`Failed to register modern context menu: ${install.stderr || install.stdout || install.errorMessage}`);
+	return { helperDir };
+}
+
+/** Removes only the modern sparse-package registration. */
+export async function uninstallModernExplorerContextMenu(): Promise<void> {
+	assertWindows();
+	const command = `$ErrorActionPreference='Stop'; Get-AppxPackage -Name ${escapePowerShell(MODERN_PACKAGE_NAME)} | Remove-AppxPackage`;
+	const result = await runProcess("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]);
+	if (result.exitCode !== 0) throw new Error(result.stderr || result.stdout || result.errorMessage || "Failed to remove modern context menu.");
+}
 
 function assertWindows(): void {
 	if (process.platform !== "win32") {

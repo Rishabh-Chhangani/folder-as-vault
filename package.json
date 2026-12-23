@@ -1,6 +1,6 @@
 {
 	"name": "folder-vault-opener",
-	"version": "1.0.2",
+	"version": "1.0.3",
 	"description": "Open any folder as an Obsidian vault from inside Obsidian, Windows Explorer context menu, or terminal.",
 	"main": "main.js",
 	"scripts": {
