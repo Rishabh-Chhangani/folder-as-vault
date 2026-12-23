@@ -15,3 +15,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# Native Windows linker output
+ModernVaultCommand.lib

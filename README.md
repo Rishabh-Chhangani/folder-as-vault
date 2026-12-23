@@ -11,10 +11,11 @@ If a target folder is already a registered Obsidian vault, it opens with its exi
 - **In-App Folder Opener (Desktop)**:
   - **Command Palette & Ribbon Icon**: Browse via the native OS folder picker or enter/paste any path with live validation and recent folders history.
   - **URI Protocol Handler**: Open folders via `obsidian://open-folder?path=<encoded-folder-path>`.
-- **Windows Explorer Context Menu (Per-User, No Admin Required)**:
-  - Right-click any folder -> **Open with Obsidian**
-  - Right-click inside a folder's empty background -> **Open current folder with Obsidian**
-  - Installed, updated, and uninstalled directly from the plugin Settings tab (zero manual `.reg` editing or hardcoded paths).
+- **Windows Explorer Context Menus (Per-User, No Admin Required)**:
+  - The classic menu keeps **Open with Obsidian** for selected folders and **Open current folder with Obsidian** for folder backgrounds.
+  - A separate **Windows 11 modern context menu** setting adds **Abrir como vault no Obsidian** with the Obsidian icon to the new menu.
+  - The modern `IExplorerCommand` entry is registered with a per-user sparse package. The classic entries remain available and are not replaced.
+  - Both integrations can be installed, updated, and removed from the plugin Settings tab.
 - **Terminal Integration (`obs`)**:
   - `obs .` opens the current working directory.
   - `obs "C:\Path\To\Folder"` opens the specified folder.
@@ -43,7 +44,7 @@ If a target folder is already a registered Obsidian vault, it opens with its exi
 1. **Desktop Only**: Relies on Node.js (`fs`, `path`, `os`, `child_process`) and Electron desktop APIs (`isDesktopOnly: true` in `manifest.json`).
 2. **Internal IPC Dependency (`vault-open`)**: Opening an arbitrary unregistered folder relies on Obsidian's internal desktop Electron IPC channel (`vault-open`), either directly from inside the app or via `Obsidian.com eval` when launched externally from Windows Explorer or the terminal. Future Obsidian versions could alter or restrict this internal IPC channel.
 3. **Obsidian CLI Requirement for External Launchers**: Opening folders from Windows Explorer or `obs.cmd` requires **Obsidian CLI** (`Obsidian.com`) to be available and enabled in Obsidian's settings. In-app folder opening works directly via desktop IPC even without `Obsidian.com`.
-4. **Brief Console Flash from Explorer**: Launching `powershell.exe -WindowStyle Hidden` from Windows Explorer may briefly flash a console window before hiding it.
+4. **Windows 11 Modern Menu**: The modern entry uses a sparse AppX package and is available on Windows 11. Windows can also control the visibility of app extensions in its context-menu preferences.
 
 ---
 
@@ -121,8 +122,19 @@ Open **Settings -> Folder Vault Opener**:
 
 ### Windows Explorer & Terminal Integration
 1. Click **Install / update** under **Windows Explorer context menu** to write portable scripts to your helper directory and register per-user (`HKCU`) Explorer menu entries.
-2. Click **Write scripts** and **Add to User PATH** under **Terminal command (`obs`)**, then open a new terminal window to run `obs .` or `obs "C:\Path\To\Folder"`.
-3. Use **Uninstall** and **Remove from PATH** at any time to cleanly revert system integration.
+2. Click **Install / update** under **Windows 11 modern context menu** to register its sparse package and native Explorer command.
+3. Click **Write scripts** and **Add to User PATH** under **Terminal command (`obs`)**, then open a new terminal window to run `obs .` or `obs "C:\Path\To\Folder"`.
+4. Use **Remove** and **Remove from PATH** to revert the corresponding integrations.
+
+### Context Menu Screenshots
+
+Before, the action was available in the classic menu.
+
+![Classic Windows context menu](docs/screenshots/context-menu-before.png)
+
+After, the command appears in the Windows 11 menu with the Obsidian icon.
+
+![Windows 11 modern context menu](docs/screenshots/context-menu-after.png)
 
 > **Standalone Script Install (Optional)**: If you cloned this repository and want Explorer/`obs` integration without opening Obsidian first, run `scripts/Install-WindowsIntegration.ps1` (add `-AddToUserPath` for `obs`).
 
@@ -145,6 +157,7 @@ obsidian://open-folder?path=C%3A%5CUsers%5CExample%5CDocuments%5CNotes
 ### From Windows Explorer
 - Right-click any folder -> **Open with Obsidian**.
 - Right-click inside an open folder's background -> **Open current folder with Obsidian**.
+- The new Windows 11 menu also offers **Abrir como vault no Obsidian**.
 
 ### From Terminal (`cmd.exe` or PowerShell)
 ```cmd
@@ -161,8 +174,9 @@ obs --help
 - **Opt-in system integration**: Nothing is written to the Windows Registry or `PATH` until you explicitly click **Install / update** or **Add to User PATH** in Settings (or run the standalone install script).
 - **Per-user only (no Admin required)**:
   - Explorer context menu entries are registered under `HKCU\Software\Classes\Directory\shell\FolderVaultOpener` and `HKCU\Software\Classes\Directory\Background\shell\FolderVaultOpener`.
+  - The Windows 11 command is registered through the `FolderVaultOpener.ModernMenu` sparse package and stored under the helper directory (`%LOCALAPPDATA%\FolderVaultOpener` by default).
   - Terminal `obs` support updates `HKCU\Environment\Path` and writes `OpenObsidian.ps1`, `obs.cmd`, and `config.json` into your helper scripts directory (`%LOCALAPPDATA%\FolderVaultOpener` by default).
-  - All changes can be cleanly reverted from **Settings -> Folder Vault Opener** (**Uninstall** / **Remove from PATH**) or via `scripts/Uninstall-WindowsIntegration.ps1`.
+  - The classic and modern Explorer registrations can be removed separately from **Settings -> Folder Vault Opener**. Removing the modern package does not change Windows' global app-extension visibility preference.
 
 ---
 
@@ -192,6 +206,7 @@ These capabilities are essential to the plugin's intended operation.
 
 - **`obs` is not recognized in the terminal**: Click **Write scripts** and **Add to User PATH** in **Settings -> Folder Vault Opener**, then open a **new** terminal window so Windows reloads your User `PATH`.
 - **Explorer or `obs` fails with CLI / `Obsidian.com` errors**: Make sure Obsidian CLI is enabled in **Settings -> General -> Command line interface**, and run **Validate configuration** in **Settings -> Folder Vault Opener** to verify detected paths.
+- **Modern context menu entry is hidden**: Check the Windows context-menu **App extensions** preference and restart File Explorer after registering or updating the package.
 - **Portable or custom Obsidian install**: Set **Obsidian executable path** and **Obsidian CLI path** manually in **Settings -> Folder Vault Opener -> Paths and Executables**.
 - **Issues & Feature Requests**: Report bugs or ask questions on [GitHub Issues](https://github.com/Rishabh-Chhangani/folder-as-vault/issues).
 
